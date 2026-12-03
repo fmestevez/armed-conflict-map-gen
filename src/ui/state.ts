@@ -12,6 +12,8 @@ export const DEFAULT_RENDER: RenderSettings = {
   naturalEdges: 1,
   roadWinding: 0.6,
   frameColor: '',
+  roadColor: '',
+  roadOutline: '',
   edgeCoords: true,
   coordFormat: 'A1',
   inHexCoords: false,

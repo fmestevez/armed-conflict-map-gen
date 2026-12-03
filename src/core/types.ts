@@ -59,6 +59,8 @@ export interface RenderSettings {
   naturalEdges: number;
   roadWinding: number;
   frameColor: string; // '' = style default
+  roadColor: string; // '' = style default
+  roadOutline: string; // '' = style default
   edgeCoords: boolean;
   coordFormat: CoordFormat;
   inHexCoords: boolean;

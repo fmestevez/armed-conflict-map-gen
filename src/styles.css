@@ -79,8 +79,8 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .banner { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: #3b3220; border-bottom: 1px solid #6b5a2a; }
 
 .preview-wrap { position: relative; flex: 1; min-height: 0; }
-.preview { position: absolute; inset: 0; overflow: auto; padding: 12px; background: repeating-conic-gradient(#191b1d 0% 25%, #1c1e21 0% 50%) 50% / 24px 24px; }
-.board { position: relative; margin: auto; box-shadow: 0 6px 30px #000a; }
+.preview { position: absolute; inset: 0; overflow: auto; padding: 12px; display: flex; background: repeating-conic-gradient(#191b1d 0% 25%, #1c1e21 0% 50%) 50% / 24px 24px; }
+.board { position: relative; margin: auto; flex-shrink: 0; box-shadow: 0 6px 30px #000a; }
 .board canvas { position: absolute; left: 0; top: 0; display: block; }
 .over.tool-inspect { cursor: grab; }
 .over.tool-inspect:active { cursor: grabbing; }

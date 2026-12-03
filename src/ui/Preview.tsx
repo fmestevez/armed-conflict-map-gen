@@ -88,36 +88,60 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
     kick();
   }, [map, rs, layout, ppm, kick]);
 
-  // Keep the point under the cursor fixed while zooming.
+  // Keep the board point under the cursor fixed while zooming.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const cssRef = useRef(css);
+  cssRef.current = css;
   useLayoutEffect(() => {
     const a = anchor.current;
     const el = scrollRef.current;
-    if (!a || !el) return;
-    el.scrollLeft = a.bx * css + 12 - a.cx;
-    el.scrollTop = a.by * css + 12 - a.cy;
+    const bd = boardRef.current;
+    if (!a || !el || !bd) return;
+    el.scrollLeft = bd.offsetLeft + a.bx * css - a.cx;
+    el.scrollTop = bd.offsetTop + a.by * css - a.cy;
     anchor.current = null;
   }, [css]);
 
+  /** Zoom to z keeping the point at (cx, cy) — relative to the viewport — in place. */
   const zoomTo = (z: number, cx?: number, cy?: number) => {
     const el = scrollRef.current!;
-    const nz = Math.max(0.5, Math.min(8, z));
+    const bd = boardRef.current!;
+    const nz = Math.max(0.5, Math.min(12, z));
+    if (nz === zoomRef.current) return;
+    const er = el.getBoundingClientRect();
     const px = cx ?? el.clientWidth / 2;
     const py = cy ?? el.clientHeight / 2;
-    anchor.current = { bx: (el.scrollLeft + px - 12) / css, by: (el.scrollTop + py - 12) / css, cx: px, cy: py };
+    // Several wheel events can arrive before React re-renders: keep the first anchor.
+    if (!anchor.current) {
+      const br = bd.getBoundingClientRect();
+      anchor.current = {
+        bx: (er.left + px - br.left) / cssRef.current,
+        by: (er.top + py - br.top) / cssRef.current,
+        cx: px,
+        cy: py,
+      };
+    }
+    zoomRef.current = nz;
     setZoom(nz);
   };
 
+  // Mouse wheel / trackpad pinch zoom around the cursor.
   useEffect(() => {
     const el = scrollRef.current!;
     const onWheel = (e: WheelEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dy = Math.max(-120, Math.min(120, e.deltaY * unit));
+      const k = e.ctrlKey ? 0.01 : 0.0022; // pinch gestures arrive as ctrl+wheel with small deltas
       const r = el.getBoundingClientRect();
-      zoomTo(zoom * Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
+      zoomTo(zoomRef.current * Math.exp(-dy * k), e.clientX - r.left, e.clientY - r.top);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // --- Overlay (hover, draft/territory) ---
   useEffect(() => {
@@ -264,7 +288,7 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
   return (
     <div className="preview-wrap">
       <div className="preview" ref={scrollRef} onContextMenu={(e) => e.preventDefault()}>
-        <div className="board" style={{ width: board.w * css, height: board.h * css }}>
+        <div className="board" ref={boardRef} style={{ width: board.w * css, height: board.h * css }}>
           <canvas ref={baseRef} className="base" style={{ width: board.w * css, height: board.h * css }} />
           <canvas
             ref={overRef}
@@ -319,7 +343,7 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
       </div>
       <div className="zoombar">
         <button onClick={() => zoomTo(zoom / 1.25)} title="Zoom out">−</button>
-        <button onClick={() => setZoom(1)} title="Fit">{Math.round(zoom * 100)}%</button>
+        <button onClick={() => setZoom(1)} title="Fit to window (scroll the mouse wheel to zoom)">{Math.round(zoom * 100)}%</button>
         <button onClick={() => zoomTo(zoom * 1.25)} title="Zoom in">+</button>
         {busy && <span className="spinner" title="Rendering" />}
       </div>

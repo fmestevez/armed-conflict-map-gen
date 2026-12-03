@@ -7,6 +7,11 @@ import { STYLES, hexToRgb, luminance } from './palette';
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 type Pt = [number, number];
 
+export function roadColors(rs: RenderSettings) {
+  const r = STYLES[rs.style].road;
+  return { fill: rs.roadColor || r.fill, casing: rs.roadOutline || r.casing };
+}
+
 export function frameColor(rs: RenderSettings) {
   return rs.frameColor || STYLES[rs.style].frame;
 }
@@ -32,10 +37,11 @@ export function drawVectors(ctx: Ctx, map: GameMap, L: Layout, rs: RenderSetting
       path.moveTo(pl[0][0], pl[0][1]);
       for (let i = 1; i < pl.length; i++) path.lineTo(pl[i][0], pl[i][1]);
     }
-    ctx.strokeStyle = st.road.casing;
+    const rc = roadColors(rs);
+    ctx.strokeStyle = rc.casing;
     ctx.lineWidth = st.road.casingW * W;
     ctx.stroke(path);
-    ctx.strokeStyle = st.road.fill;
+    ctx.strokeStyle = rc.fill;
     ctx.lineWidth = st.road.fillW * W;
     ctx.stroke(path);
   }
@@ -258,10 +264,10 @@ function drawLegend(ctx: Ctx, L: Layout, rs: RenderSettings, map: GameMap) {
       ctx.moveTo(sx - sw / 2, sy + sw * 0.25);
       ctx.bezierCurveTo(sx - sw * 0.1, sy + sw * 0.3, sx + sw * 0.1, sy - sw * 0.3, sx + sw / 2, sy - sw * 0.25);
       ctx.lineCap = 'round';
-      ctx.strokeStyle = st.road.casing;
+      ctx.strokeStyle = roadColors(rs).casing;
       ctx.lineWidth = sw * 0.24;
       ctx.stroke();
-      ctx.strokeStyle = st.road.fill;
+      ctx.strokeStyle = roadColors(rs).fill;
       ctx.lineWidth = sw * 0.15;
       ctx.stroke();
       ctx.fillStyle = st.legend.fg;

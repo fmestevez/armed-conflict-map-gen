@@ -17,6 +17,7 @@ Everything runs client-side (React + Vite + Web Workers), so it deploys to Verce
 - **Procedural towns**: an organic old-town core of courtyard blocks, main streets that follow the roads
   entering the city, an optional ring road, districts with their own street grids, parks and industrial
   areas, and buildings that thin out from terraces to houses with gardens toward the edge of town.
+- **Road colours**: pick the road colour and outline colour (or keep the style's defaults).
 - **Grid styles**: separated tiles (original), thin or bold lines, corner ticks, shaded edges.
 - **Natural terrain edges** (optional): coastlines, forests and hills spill organically across hex borders,
   and cities become irregular towns surrounded by farmland. This is visual only: the inner part of every
@@ -24,6 +25,7 @@ Everything runs client-side (React + Vite + Web Workers), so it deploys to Verce
 - **Labels**: coordinates around the edge and/or in every hex (`C7`, `C-07`, `0307`, `3,7`), terrain names,
   defence values, city names, a legend (right or bottom) with a title and a 10 km scale bar.
 - **Scale**: hex size in mm (across flats), border margin, or "fit board to" a target size (A1, 36×24 in, …).
+- **Preview**: zoom with the mouse wheel (around the cursor) or trackpad pinch; drag to pan.
 - **Hand editing**: paint terrain, drag roads, add or remove cities, undo/redo.
 - **City names**: click a city on the map (Inspect tool) or a name in the Cities table to rename it,
   🎲 for a random name, or re-roll all names at once.

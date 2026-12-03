@@ -156,6 +156,10 @@ export function Settings({ gen, setGen, rs, setRs, map }: Props) {
             Tip: natural edges read best with line, tick or shaded grids.
           </div>
         )}
+        <div className="grid2">
+          <ColorField label="Road colour" value={rs.roadColor} fallback={toHex(STYLES[rs.style].road.fill)} onChange={(roadColor) => setRs({ roadColor })} />
+          <ColorField label="Road outline" value={rs.roadOutline} fallback={toHex(STYLES[rs.style].road.casing)} onChange={(roadOutline) => setRs({ roadOutline })} />
+        </div>
         <div className="field">
           <span className="field-label row">
             <span>Border colour</span>
@@ -222,4 +226,28 @@ export function Settings({ gen, setGen, rs, setRs, map }: Props) {
       </Section>
     </div>
   );
+}
+
+function ColorField({ label, value, fallback, onChange }: { label: string; value: string; fallback: string; onChange: (v: string) => void }) {
+  return (
+    <div className="field">
+      <span className="field-label row">
+        <span>{label}</span>
+        {value && (
+          <button className="link" onClick={() => onChange('')}>
+            reset
+          </button>
+        )}
+      </span>
+      <input type="color" value={value || fallback} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+/** Colour inputs need #rrggbb; style colours may be rgba(). */
+function toHex(c: string): string {
+  if (c.startsWith('#')) return c.length === 4 ? '#' + [...c.slice(1)].map((x) => x + x).join('') : c.slice(0, 7);
+  const m = c.match(/\d+(\.\d+)?/g);
+  if (!m) return '#000000';
+  return '#' + m.slice(0, 3).map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('');
 }
