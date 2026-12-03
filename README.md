@@ -1,6 +1,7 @@
 # Armed Conflict — Map Generator
 
-A browser tool for generating custom hex maps for the *Armed Conflict* board game,
+A browser tool for generating custom hex maps for the [*Armed Conflict*](https://armed-conflict.com/) board game
+by [Bockholm Games](https://bockholmgames.com/),
 checking how balanced they are, and exporting print-ready files for a print shop
 (card stock, large-format sheets or mounted boards).
 
@@ -65,3 +66,9 @@ reference/    (local only, git-ignored) the rulebook and original board image
 
 Rendering is defined in millimetres, so the preview is a low-resolution version of the print file.
 Exports are rendered in 2048 px tiles, which keeps large boards within browser canvas limits.
+
+## About the game
+
+*Armed Conflict* is designed and published by [Bockholm Games](https://bockholmgames.com/).
+For the game, its rules and where to buy it, see the official website: [armed-conflict.com](https://armed-conflict.com/).
+This map generator is an unofficial fan-made tool and is not affiliated with or endorsed by the publisher.
