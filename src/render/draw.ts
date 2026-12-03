@@ -341,68 +341,220 @@ export function hexPath(ctx: Ctx | Path2D, x: number, y: number, R: number, flat
 
 const WIND: Record<Terrain, number> = { fields: 0.35, forest: 0.65, hills: 1, city: 0, water: 0 };
 
+/**
+ * Turn the hex-to-hex road links into drawable roads.
+ *
+ * Links are joined into long routes: at a junction the straightest pair of branches carries on
+ * through and the others meet it as T-junctions. Each route crosses every hexside it is linked
+ * across, at a point slid along that side so the route runs as smoothly as it can (kept clear of
+ * the hex corners), and crosses it at a reasonable angle so it never runs along a hexside.
+ */
 export function buildRoadPaths(map: GameMap, L: Layout, winding: number): Pt[][] {
   const { geo, grid, ox, oy } = L;
   const W = geo.w;
   const adj = new Map<number, number[]>();
   for (const key of map.roads) {
     const [a, b] = key.split('-').map(Number);
-    if (a >= grid.size || b >= grid.size) continue;
+    if (a >= grid.size || b >= grid.size || a === b) continue;
     if (!adj.has(a)) adj.set(a, []);
     if (!adj.has(b)) adj.set(b, []);
-    adj.get(a)!.push(b);
-    adj.get(b)!.push(a);
-  }
-  const isCity = new Set(map.cities.map((c) => c.hex));
-  const out: Pt[][] = [];
-  const k = 0.32 * W;
-
-  for (const [h, nbs] of adj) {
-    const [cx0, cy0] = geo.center(h);
-    const cx = cx0 + ox,
-      cy = cy0 + oy;
-    const jitter = isCity.has(h) ? 0 : 0.13 * W;
-    const hub: Pt = [cx + (hash2(h, 1, map.seed) - 0.5) * 2 * jitter, cy + (hash2(h, 2, map.seed) - 0.5) * 2 * jitter];
-    // Endpoints on shared sides, slid along the side by a per-side hash (same for both hexes).
-    const ends = nbs.map((nb) => {
-      const [mx, my] = geo.edgeMid(h, nb);
-      const [nx0, ny0] = geo.center(nb);
-      const nx = (nx0 - cx0) / W,
-        ny = (ny0 - cy0) / W; // outward unit normal
-      const lo = Math.min(h, nb),
-        hi = Math.max(h, nb);
-      const slide = (hash2(lo, hi, map.seed + 7) - 0.5) * 0.36 * geo.R * (isCity.has(lo) || isCity.has(hi) ? 0.3 : 1);
-      // Tangent along the side; orient consistently by using the lower-index hex as reference.
-      const [lx0, ly0] = geo.center(lo);
-      const [hx0, hy0] = geo.center(hi);
-      const tx = -(hy0 - ly0) / W,
-        ty = (hx0 - lx0) / W;
-      return { p: [mx + ox + tx * slide, my + oy + ty * slide] as Pt, n: [nx, ny] as Pt, nb };
-    });
-    const amp = winding * WIND[map.terrain[h]] * 0.12 * W;
-    const seedFor = (a: number, b: number) => hash2(h * 7 + a, b, map.seed + 3);
-    if (ends.length === 2 && !isCity.has(h)) {
-      const [a, b] = ends;
-      out.push(wiggle(cubic(a.p, sub(a.p, mulp(a.n, k)), sub(b.p, mulp(b.n, k)), b.p), amp, seedFor(a.nb, b.nb)));
-    } else {
-      for (const e of ends) {
-        const c2: Pt = [hub[0] + (e.p[0] - hub[0]) * 0.3, hub[1] + (e.p[1] - hub[1]) * 0.3];
-        let pts = wiggle(cubic(e.p, sub(e.p, mulp(e.n, k)), c2, hub), amp, seedFor(e.nb, -1));
-        // In a city the road hands over to the town's own main street (drawn by the raster layer).
-        if (isCity.has(h)) {
-          const cut = 0.24 * W;
-          const i = pts.findIndex((p) => Math.hypot(p[0] - cx, p[1] - cy) < cut);
-          if (i > 1) pts = pts.slice(0, i);
-        }
-        out.push(pts);
-      }
+    if (!adj.get(a)!.includes(b)) {
+      adj.get(a)!.push(b);
+      adj.get(b)!.push(a);
     }
   }
+  if (!adj.size) return [];
+  const isCity = new Set(map.cities.map((c) => c.hex));
+  const C = (h: number): Pt => {
+    const [x, y] = geo.center(h);
+    return [x + ox, y + oy];
+  };
+  const jit = (h: number, salt: number) => hash2(h, salt, map.seed) - 0.5;
+  const linkKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  const deg = (h: number) => adj.get(h)!.length;
+
+  // 1. Chains: runs of links between "terminal" hexes (cities, dead ends, junctions).
+  const terminal = (h: number) => isCity.has(h) || deg(h) !== 2;
+  const used = new Set<string>();
+  const chains: number[][] = [];
+  const walk = (start: number, next: number) => {
+    const path = [start, next];
+    used.add(linkKey(start, next));
+    let cur = next;
+    while (!terminal(cur)) {
+      const nx = adj.get(cur)!.find((n) => !used.has(linkKey(cur, n)));
+      if (nx === undefined) break;
+      used.add(linkKey(cur, nx));
+      path.push(nx);
+      cur = nx;
+    }
+    return path;
+  };
+  for (const [h, nbs] of adj) if (terminal(h)) for (const nb of nbs) if (!used.has(linkKey(h, nb))) chains.push(walk(h, nb));
+  for (const [h, nbs] of adj) for (const nb of nbs) if (!used.has(linkKey(h, nb))) chains.push(walk(h, nb));
+
+  // 2. At each (non-city) junction, let the straightest pair of branches continue through.
+  const endNode = (ci: number, e: number) => (e === 0 ? chains[ci][0] : chains[ci][chains[ci].length - 1]);
+  const ends = new Map<number, { ci: number; e: number; dir: Pt }[]>();
+  chains.forEach((ch, ci) => {
+    for (const e of [0, 1]) {
+      const h = endNode(ci, e);
+      if (isCity.has(h) || deg(h) < 3) continue;
+      const seq = e === 0 ? ch : [...ch].reverse();
+      const far = C(seq[Math.min(2, seq.length - 1)]);
+      const c = C(h);
+      const len = Math.hypot(far[0] - c[0], far[1] - c[1]) || 1;
+      if (!ends.has(h)) ends.set(h, []);
+      ends.get(h)!.push({ ci, e, dir: [(far[0] - c[0]) / len, (far[1] - c[1]) / len] });
+    }
+  });
+  const pair = new Map<string, [number, number]>();
+  for (const [, list] of ends) {
+    const cand: [number, number, number][] = [];
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const d = list[i].dir[0] * list[j].dir[0] + list[i].dir[1] * list[j].dir[1];
+        if (d < -0.45 && list[i].ci !== list[j].ci) cand.push([d, i, j]);
+      }
+    cand.sort((x, y) => x[0] - y[0]);
+    const taken = new Set<number>();
+    for (const [, i, j] of cand) {
+      if (taken.has(i) || taken.has(j)) continue;
+      taken.add(i);
+      taken.add(j);
+      pair.set(`${list[i].ci}:${list[i].e}`, [list[j].ci, list[j].e]);
+      pair.set(`${list[j].ci}:${list[j].e}`, [list[i].ci, list[i].e]);
+      break; // one through-road per junction; the rest join it
+    }
+  }
+
+  // 3. Routes: chains joined through their paired junctions.
+  const visited = new Set<number>();
+  const routes: number[][] = [];
+  const build = (ci: number, startEnd: number) => {
+    let nodes: number[] = [];
+    let c = ci,
+      s = startEnd;
+    for (;;) {
+      visited.add(c);
+      const seq = s === 0 ? chains[c] : [...chains[c]].reverse();
+      nodes = nodes.length ? nodes.concat(seq.slice(1)) : seq.slice();
+      const p = pair.get(`${c}:${1 - s}`);
+      if (!p || visited.has(p[0])) break;
+      [c, s] = p;
+    }
+    routes.push(nodes);
+  };
+  chains.forEach((_, ci) => {
+    for (const e of [0, 1]) if (!visited.has(ci) && !pair.has(`${ci}:${e}`)) build(ci, e);
+  });
+  chains.forEach((_, ci) => {
+    if (!visited.has(ci)) build(ci, 0);
+  });
+
+  // 4. Hexside crossings, slid along their sides to smooth each route.
+  type Side = { mid: Pt; tan: Pt; t0: number; lim: number };
+  const side = (a: number, b: number): Side => {
+    const [mx, my] = geo.edgeMid(a, b);
+    const lo = Math.min(a, b),
+      hi = Math.max(a, b);
+    const [lx, ly] = geo.center(lo);
+    const [hx, hy] = geo.center(hi);
+    const nearCity = isCity.has(a) || isCity.has(b);
+    const lim = geo.R * (nearCity ? 0.12 : 0.24);
+    return { mid: [mx + ox, my + oy], tan: [-(hy - ly) / W, (hx - lx) / W], t0: jit(lo * 31 + hi, 7) * 2 * lim * 0.6, lim };
+  };
+  const anchor = (h: number): Pt => {
+    const c = C(h);
+    if (isCity.has(h)) return c;
+    const j = deg(h) >= 3 ? 0.06 : 0.14;
+    return [c[0] + jit(h, 1) * 2 * j * W, c[1] + jit(h, 2) * 2 * j * W];
+  };
+  const routeSides = routes.map((nodes) => nodes.slice(0, -1).map((h, i) => side(h, nodes[i + 1])));
+  const routeT = routeSides.map((ss) => ss.map((sd) => sd.t0));
+  const at = (sd: Side, t: number): Pt => [sd.mid[0] + sd.tan[0] * t, sd.mid[1] + sd.tan[1] * t];
+  routes.forEach((nodes, r) => {
+    const ss = routeSides[r],
+      ts = routeT[r];
+    const a0 = anchor(nodes[0]),
+      a1 = anchor(nodes[nodes.length - 1]);
+    for (let it = 0; it < 40; it++)
+      for (let i = 0; i < ss.length; i++) {
+        const prev = i === 0 ? a0 : at(ss[i - 1], ts[i - 1]);
+        const next = i === ss.length - 1 ? a1 : at(ss[i + 1], ts[i + 1]);
+        const tgt: Pt = [(prev[0] + next[0]) / 2, (prev[1] + next[1]) / 2];
+        const t = (tgt[0] - ss[i].mid[0]) * ss[i].tan[0] + (tgt[1] - ss[i].mid[1]) * ss[i].tan[1];
+        ts[i] = Math.max(-ss[i].lim, Math.min(ss[i].lim, 0.8 * t + 0.2 * ss[i].t0));
+      }
+  });
+
+  // 5. Curves. Each span between consecutive points lies inside one hex.
+  const norm = (v: Pt): Pt => {
+    const l = Math.hypot(v[0], v[1]) || 1;
+    return [v[0] / l, v[1] / l];
+  };
+  const routeGeom = routes.map((nodes, r) => {
+    const ss = routeSides[r];
+    const pts = ss.map((sd, i) => at(sd, routeT[r][i]));
+    const dirs = ss.map((_, i) => {
+      const n = norm([C(nodes[i + 1])[0] - C(nodes[i])[0], C(nodes[i + 1])[1] - C(nodes[i])[1]]);
+      const prev = i === 0 ? anchor(nodes[0]) : pts[i - 1];
+      const next = i === ss.length - 1 ? anchor(nodes[nodes.length - 1]) : pts[i + 1];
+      const flow = norm([next[0] - prev[0], next[1] - prev[1]]);
+      // Cross the side at no more than ~55° from square-on.
+      for (let w = 0.5; ; w += 0.5) {
+        const d = norm([flow[0] + n[0] * w, flow[1] + n[1] * w]);
+        if (d[0] * n[0] + d[1] * n[1] > 0.58 || w > 6) return d;
+      }
+    });
+    return { pts, dirs };
+  });
+  // Where a route passes through a junction, the branches meet it in the middle of that hex.
+  const meet = new Map<number, Pt>();
+  routes.forEach((nodes, r) => {
+    for (let i = 1; i < nodes.length - 1; i++) {
+      const h = nodes[i];
+      if (deg(h) < 3 || meet.has(h)) continue;
+      const { pts, dirs } = routeGeom[r];
+      const p = pts[i - 1],
+        q = pts[i];
+      const L3 = Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.38;
+      const m = cubic(p, [p[0] + dirs[i - 1][0] * L3, p[1] + dirs[i - 1][1] * L3], [q[0] - dirs[i][0] * L3, q[1] - dirs[i][1] * L3], q, 2)[1];
+      meet.set(h, m);
+    }
+  });
+
+  const out: Pt[][] = [];
+  routes.forEach((nodes, r) => {
+    const { pts, dirs } = routeGeom[r];
+    const first = nodes[0],
+      last = nodes[nodes.length - 1];
+    const endPt = (h: number) => meet.get(h) ?? anchor(h);
+    const P = [endPt(first), ...pts, endPt(last)];
+    const D: Pt[] = [norm([P[1][0] - P[0][0], P[1][1] - P[0][1]]), ...dirs, norm([P[P.length - 1][0] - P[P.length - 2][0], P[P.length - 1][1] - P[P.length - 2][1]])];
+    let line: Pt[] = [];
+    for (let j = 0; j < P.length - 1; j++) {
+      const p = P[j],
+        q = P[j + 1];
+      const L3 = Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.38;
+      const seg = cubic(p, [p[0] + D[j][0] * L3, p[1] + D[j][1] * L3], [q[0] - D[j + 1][0] * L3, q[1] - D[j + 1][1] * L3], q, 18);
+      const h = nodes[j];
+      const amp = winding * WIND[map.terrain[h]] * 0.1 * W;
+      const w = wiggle(seg, amp, hash2(h, j, map.seed + 3));
+      line = line.length ? line.concat(w.slice(1)) : w;
+    }
+    // In a city the road hands over to the town's own main street (drawn by the raster layer).
+    const cut = 0.24 * W;
+    const inCity = (p: Pt, h: number) => isCity.has(h) && Math.hypot(p[0] - C(h)[0], p[1] - C(h)[1]) < cut;
+    let i0 = 0,
+      i1 = line.length;
+    while (i0 < i1 - 2 && inCity(line[i0], first)) i0++;
+    while (i1 > i0 + 2 && inCity(line[i1 - 1], last)) i1--;
+    out.push(line.slice(i0, i1));
+  });
   return out;
 }
 
-const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]];
-const mulp = (a: Pt, s: number): Pt => [a[0] * s, a[1] * s];
 
 function cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, n = 28): Pt[] {
   const out: Pt[] = [];
