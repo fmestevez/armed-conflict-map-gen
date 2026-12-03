@@ -81,4 +81,7 @@ Exports are rendered in 2048 px tiles, which keeps large boards within browser c
 
 *Armed Conflict* is designed and published by [Bockholm Games](https://bockholmgames.com/).
 For the game, its rules and where to buy it, see the official website: [armed-conflict.com](https://armed-conflict.com/).
+All rights to *Armed Conflict* are owned by [Bockholm Games](https://bockholmgames.com/).
 This map generator is an unofficial fan-made tool and is not affiliated with or endorsed by the publisher.
+
+Made with ❤️ by [**@theboardgamesfamily**](https://www.instagram.com/theboardgamesfamily/).

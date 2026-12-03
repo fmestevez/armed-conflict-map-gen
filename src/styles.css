@@ -190,3 +190,8 @@ table.cities td { padding: 2px; border-top: 1px solid #2a2e32; }
 .rename-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
 .rename-hint { font-size: 10px; color: #6f746e; }
 .tt-hint { margin-top: 4px; color: var(--accent2); font-size: 11px; }
+
+.credits { padding: 14px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.credits p { margin: 0 0 6px; }
+.credits b { color: inherit; font-weight: 600; }
+.credits a { color: var(--accent2); }

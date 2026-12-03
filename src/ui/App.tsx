@@ -205,6 +205,24 @@ export function App() {
 
       <aside className="left">
         <Settings gen={gen} setGen={setGen} rs={rs} setRs={setRs} map={map} />
+        <footer className="credits">
+          <p>
+            Made with <span aria-label="love">❤️</span> by{' '}
+            <a href="https://www.instagram.com/theboardgamesfamily/" target="_blank" rel="noopener noreferrer">
+              <b>@theboardgamesfamily</b>
+            </a>
+          </p>
+          <p>
+            <a href="https://armed-conflict.com/" target="_blank" rel="noopener noreferrer">
+              Armed Conflict
+            </a>{' '}
+            and all related rights are owned by{' '}
+            <a href="https://bockholmgames.com/" target="_blank" rel="noopener noreferrer">
+              Bockholm Games
+            </a>
+            . This is an unofficial fan-made tool.
+          </p>
+        </footer>
       </aside>
 
       <main className="center">
