@@ -33,7 +33,7 @@ describe('generation', () => {
         expect(landComponents(g, m.terrain).length).toBe(1);
         expect(m.cities.length).toBe(12);
         expect(new Set(m.cities.map((c) => c.name)).size).toBe(12);
-        const b = analyzeBalance(m, 4);
+        const b = analyzeBalance(m, DEFAULT_GENERATION.players);
         expect(b.metrics.find((x) => x.key === 'connect')!.score).toBe(100);
       }
     }
@@ -42,8 +42,8 @@ describe('generation', () => {
   it('balance-aware generation scores at least as well', () => {
     let plain = 0, aware = 0;
     for (let seed = 1; seed <= 10; seed++) {
-      plain += analyzeBalance(generateMap({ ...DEFAULT_GENERATION, seed, balanceAware: false }), 4).overall;
-      aware += analyzeBalance(generateMap({ ...DEFAULT_GENERATION, seed }), 4).overall;
+      plain += analyzeBalance(generateMap({ ...DEFAULT_GENERATION, seed, balanceAware: false }), DEFAULT_GENERATION.players).overall;
+      aware += analyzeBalance(generateMap({ ...DEFAULT_GENERATION, seed }), DEFAULT_GENERATION.players).overall;
     }
     console.log('avg plain', plain / 10, 'aware', aware / 10);
     expect(aware).toBeGreaterThanOrEqual(plain);
@@ -51,7 +51,7 @@ describe('generation', () => {
 
   it('report sample', () => {
     const m = generateMap(DEFAULT_GENERATION);
-    const b = analyzeBalance(m, 4);
+    const b = analyzeBalance(m, DEFAULT_GENERATION.players);
     console.log(b.overall, b.grade, b.metrics.map((x) => `${x.label}:${x.score}`).join(' '), b.warnings, b.seatStrength.map((x) => x.toFixed(3)));
     const t0 = performance.now();
     generateMap({ ...DEFAULT_GENERATION, cols: 40, rows: 28, cityCount: 24 });

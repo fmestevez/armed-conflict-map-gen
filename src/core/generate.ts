@@ -18,7 +18,7 @@ export const DEFAULT_GENERATION: GenerationSettings = {
   roadDensity: 0.45,
   roadSpurs: 0.5,
   balanceAware: true,
-  players: 4,
+  players: 6,
 };
 
 export function generateMap(s: GenerationSettings): GameMap {
