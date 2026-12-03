@@ -9,6 +9,7 @@ export const DEFAULT_RENDER: RenderSettings = {
   gapMm: 2.4,
   gridOpacity: 0.85,
   texture: 0.7,
+  naturalEdges: 0,
   roadWinding: 0.6,
   frameColor: '',
   edgeCoords: true,

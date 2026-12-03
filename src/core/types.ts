@@ -55,6 +55,8 @@ export interface RenderSettings {
   gapMm: number;
   gridOpacity: number;
   texture: number;
+  /** 0..1 — terrain spills organically across hex borders (visual only). */
+  naturalEdges: number;
   roadWinding: number;
   frameColor: string; // '' = style default
   edgeCoords: boolean;

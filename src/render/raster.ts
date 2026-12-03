@@ -30,6 +30,8 @@ export interface RasterSceneData {
   grid: GridStyle;
   gapMm: number;
   texture: number;
+  /** 0..1: how far terrain may spill across hex borders (render only; hex centres keep their terrain). */
+  natural: number;
   frame: [number, number, number];
   seed: number;
 }
@@ -269,6 +271,7 @@ export class RasterScene {
     const [n0, n1, n2] = this.normals;
     const r = geo.r;
     const tex = d.texture;
+    const nat = d.natural;
     const exag = (W / 10000) * 18; // vertical exaggeration for hill shading
     const lx = -0.5,
       ly = -0.5,
@@ -296,10 +299,40 @@ export class RasterScene {
           dy = gy - cy;
         const edgeDist =
           r - Math.max(Math.abs(dx * n0[0] + dy * n0[1]), Math.abs(dx * n1[0] + dy * n1[1]), Math.abs(dx * n2[0] + dy * n2[1]));
-        const t = d.terrain[h];
-        const v = d.variation[h];
         const X = x / W,
           Y = y / W;
+        let t = d.terrain[h];
+        let v = d.variation[h];
+        let lxu = dx / W,
+          lyu = dy / W,
+          edu = edgeDist / W;
+        if (nat > 0) {
+          // Domain warp near the borders only: the inner part of every hex always shows its own terrain.
+          const fall = 1 - smooth(0, 0.6 * r, edgeDist);
+          if (fall > 0) {
+            const amp = nat * 0.26 * W * fall;
+            const wx = this.n1.fbm(X * 2.6 + 101.3, Y * 2.6, 3) * amp;
+            const wy = this.n2.fbm(X * 2.6, Y * 2.6 + 57.9, 3) * amp;
+            const ht = geo.hexAt(gx + wx, gy + wy);
+            if (ht >= 0 && ht !== h) {
+              t = d.terrain[ht];
+              v = d.variation[ht];
+              const [tcx, tcy] = geo.center(ht);
+              lxu = (gx - tcx) / W;
+              lyu = (gy - tcy) / W;
+              edu = 0;
+            }
+          }
+          // Towns get an irregular outline instead of filling the hex; farmland around them.
+          if (t === T_CITY) {
+            const rad = Math.sqrt(lxu * lxu + lyu * lyu);
+            const ang = Math.atan2(lyu, lxu);
+            const wob = this.n1.noise(Math.cos(ang) * 1.3 + v * 50, Math.sin(ang) * 1.3) * 0.09 + this.n2.noise(X * 9, Y * 9) * 0.03;
+            const limit = 0.5 - nat * 0.16 + wob * nat;
+            if (rad > limit) t = T_FIELDS;
+            else edu = Math.min(edu || 1, limit - rad);
+          }
+        }
 
         // Elevation derived quantities.
         let e = 0,
@@ -319,9 +352,9 @@ export class RasterScene {
           else e = Math.max(e, 2);
         }
 
-        if (style === 'plain') this.plain(t, v, X, Y, dx / W, dy / W, edgeDist / W, tex);
-        else if (style === 'topographic') this.topo(t, v, X, Y, dx / W, dy / W, edgeDist / W, e, slope, shade, ppm, tex, x, y);
-        else this.satellite(t, v, X, Y, dx / W, dy / W, edgeDist / W, e, shade, tex, x, y);
+        if (style === 'plain') this.plain(t, v, X, Y, lxu, lyu, edu, tex);
+        else if (style === 'topographic') this.topo(t, v, X, Y, lxu, lyu, edu, e, slope, shade, ppm, tex, x, y);
+        else this.satellite(t, v, X, Y, lxu, lyu, edu, e, shade, tex, x, y);
 
         // Grid treatments.
         if (d.grid === 'gapped') {

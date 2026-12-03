@@ -15,6 +15,9 @@ Everything runs client-side (React + Vite + Web Workers), so it deploys to Verce
 - **Art styles**: *Plain colours* (like the original board), *Topographic* (contours, hillshade, vegetation stipple,
   built-up areas) and *Satellite imagery* (procedural crops, canopy, relief and towns).
 - **Grid styles**: separated tiles (original), thin or bold lines, corner ticks, shaded edges.
+- **Natural terrain edges** (optional): coastlines, forests and hills spill organically across hex borders,
+  and cities become irregular towns surrounded by farmland. This is visual only: the inner part of every
+  hex always shows its own terrain, and the grid lines still mark the game areas.
 - **Labels**: coordinates around the edge and/or in every hex (`C7`, `C-07`, `0307`, `3,7`), terrain names,
   defence values, city names, a legend (right or bottom) with a title and a 10 km scale bar.
 - **Scale**: hex size in mm (across flats), border margin, or "fit board to" a target size (A1, 36×24 in, …).

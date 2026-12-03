@@ -21,6 +21,7 @@ export function sceneData(map: GameMap, L: Layout, rs: RenderSettings): RasterSc
     grid: rs.grid,
     gapMm: rs.gapMm,
     texture: rs.texture,
+    natural: rs.naturalEdges,
     frame: hexToRgb(frameColor(rs)),
     seed: map.seed,
   };

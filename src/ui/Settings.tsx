@@ -141,6 +141,21 @@ export function Settings({ gen, setGen, rs, setRs, map }: Props) {
           ))}
         </div>
         <Slider label="Texture detail" value={rs.texture} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(texture) => setRs({ texture })} />
+        <Slider
+          label="Natural terrain edges"
+          hint="organic coasts & towns"
+          value={rs.naturalEdges}
+          min={0}
+          max={1}
+          step={0.05}
+          format={(v) => (v === 0 ? 'Off' : `${Math.round(v * 100)}%`)}
+          onChange={(naturalEdges) => setRs({ naturalEdges })}
+        />
+        {rs.naturalEdges > 0 && rs.grid === 'gapped' && (
+          <div className="muted tiny" style={{ marginTop: -4, marginBottom: 8 }}>
+            Tip: natural edges read best with line, tick or shaded grids.
+          </div>
+        )}
         <div className="field">
           <span className="field-label row">
             <span>Border colour</span>
