@@ -1,0 +1,7 @@
+node_modules
+dist
+.vercel
+*.local
+
+# Publisher material (rulebook, original board) — kept locally, not redistributed
+reference/
