@@ -10,6 +10,7 @@ export function sceneData(map: GameMap, L: Layout, rs: RenderSettings): RasterSc
     cols: map.cols,
     rows: map.rows,
     orientation: map.orientation,
+    evenOffset: !!map.evenOffset,
     hexMm: rs.hexMm,
     ox: L.ox,
     oy: L.oy,

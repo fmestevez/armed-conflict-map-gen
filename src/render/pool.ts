@@ -82,7 +82,7 @@ class RasterPool {
 function sceneKey(d: RasterSceneData): string {
   let h = 0;
   for (let i = 0; i < d.terrain.length; i++) h = (Math.imul(h, 31) + d.terrain[i] * 7 + Math.floor(d.variation[i] * 1e6)) | 0;
-  return [d.cols, d.rows, d.orientation, d.hexMm, d.ox, d.oy, d.boardW, d.boardH, d.style, d.grid, d.gapMm, d.texture, d.natural, d.roads.join(','), d.frame.join(','), d.seed, h].join('|');
+  return [d.cols, d.rows, d.orientation, d.evenOffset, d.hexMm, d.ox, d.oy, d.boardW, d.boardH, d.style, d.grid, d.gapMm, d.texture, d.natural, d.roads.join(','), d.frame.join(','), d.seed, h].join('|');
 }
 
 let pool: RasterPool | null = null;

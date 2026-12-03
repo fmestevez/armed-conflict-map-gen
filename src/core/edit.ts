@@ -19,7 +19,7 @@ export function hasRoad(map: GameMap, a: number, b: number) {
 }
 
 export function setRoad(map: GameMap, a: number, b: number, on: boolean): GameMap {
-  const grid = new HexGrid(map.cols, map.rows, map.orientation);
+  const grid = new HexGrid(map.cols, map.rows, map.orientation, !!map.evenOffset);
   if (!grid.neighbors(a).includes(b)) return map;
   if (map.terrain[a] === 'water' || map.terrain[b] === 'water') return map;
   const key = roadKey(a, b);

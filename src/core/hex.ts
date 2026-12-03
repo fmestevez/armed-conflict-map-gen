@@ -14,6 +14,8 @@ const AXIAL_DIRS: [number, number][] = [
  * Topology of an offset-coordinate hex grid.
  * Flat-top grids use "odd-q" (odd columns shifted down),
  * pointy-top grids use "odd-r" (odd rows shifted right).
+ * With `evenOffset` the even columns/rows are the shifted ones instead ("even-q" / "even-r"),
+ * as on the original Armed Conflict board.
  */
 export class HexGrid {
   readonly size: number;
@@ -23,6 +25,7 @@ export class HexGrid {
     readonly cols: number,
     readonly rows: number,
     readonly orientation: Orientation,
+    readonly evenOffset = false,
   ) {
     this.size = cols * rows;
     this.neighborCache = [];
@@ -43,13 +46,15 @@ export class HexGrid {
   }
 
   toAxial(col: number, row: number): [number, number] {
-    if (this.orientation === 'flat') return [col, row - (col - (col & 1)) / 2];
-    return [col - (row - (row & 1)) / 2, row];
+    const s = this.evenOffset ? 1 : -1;
+    if (this.orientation === 'flat') return [col, row - (col + s * (col & 1)) / 2];
+    return [col - (row + s * (row & 1)) / 2, row];
   }
 
   fromAxial(q: number, r: number): [number, number] {
-    if (this.orientation === 'flat') return [q, r + (q - (q & 1)) / 2];
-    return [q + (r - (r & 1)) / 2, r];
+    const s = this.evenOffset ? 1 : -1;
+    if (this.orientation === 'flat') return [q, r + (q + s * (q & 1)) / 2];
+    return [q + (r + s * (r & 1)) / 2, r];
   }
 
   axialOf(i: number): [number, number] {

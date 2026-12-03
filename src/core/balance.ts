@@ -56,7 +56,7 @@ const cv = (a: number[]) => {
 };
 
 export function analyzeBalance(map: GameMap, players: number): BalanceReport {
-  const grid = new HexGrid(map.cols, map.rows, map.orientation);
+  const grid = new HexGrid(map.cols, map.rows, map.orientation, !!map.evenOffset);
   const { terrain } = map;
   const roads = new Set(map.roads);
   const warnings: string[] = [];

@@ -20,6 +20,7 @@ export interface RasterSceneData {
   cols: number;
   rows: number;
   orientation: Orientation;
+  evenOffset: boolean;
   hexMm: number;
   ox: number;
   oy: number;
@@ -144,7 +145,7 @@ export class RasterScene {
   private latDepth: Float32Array = new Float32Array(0);
 
   constructor(readonly d: RasterSceneData) {
-    this.grid = new HexGrid(d.cols, d.rows, d.orientation);
+    this.grid = new HexGrid(d.cols, d.rows, d.orientation, d.evenOffset);
     this.geo = new HexGeometry(this.grid, d.hexMm);
     this.n1 = new Simplex(d.seed ^ 0x1234567);
     this.n2 = new Simplex(d.seed ^ 0x7654321);

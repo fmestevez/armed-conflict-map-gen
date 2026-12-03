@@ -20,8 +20,8 @@ export interface Layout {
   legend: Rect | null;
 }
 
-export function computeLayout(map: Pick<GameMap, 'cols' | 'rows' | 'orientation'>, rs: RenderSettings): Layout {
-  const grid = new HexGrid(map.cols, map.rows, map.orientation);
+export function computeLayout(map: Pick<GameMap, 'cols' | 'rows' | 'orientation' | 'evenOffset'>, rs: RenderSettings): Layout {
+  const grid = new HexGrid(map.cols, map.rows, map.orientation, !!map.evenOffset);
   const geo = new HexGeometry(grid, rs.hexMm);
   const labelSpace = rs.edgeCoords ? Math.max(5, rs.hexMm * 0.2) + 2 : 0;
   const m = Math.max(rs.marginMm, labelSpace + 2);

@@ -97,6 +97,8 @@ export interface GameMap {
   cols: number;
   rows: number;
   orientation: Orientation;
+  /** Shift even columns (flat) / rows (pointy) instead of odd ones, as on the original board. */
+  evenOffset?: boolean;
   terrain: Terrain[];
   /** Per-hex random value in [0,1), used for elevation variety and texture variation. */
   variation: number[];

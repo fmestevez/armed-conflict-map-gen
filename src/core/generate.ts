@@ -57,7 +57,7 @@ export function generateMap(s: GenerationSettings): GameMap {
 
 /** Re-roll only the cities and roads, keeping the terrain (except old city hexes, which revert). */
 export function rerollCitiesAndRoads(map: GameMap, s: GenerationSettings, seed: number, tries = 40): GameMap {
-  const grid = new HexGrid(map.cols, map.rows, map.orientation);
+  const grid = new HexGrid(map.cols, map.rows, map.orientation, !!map.evenOffset);
   const terrain = map.terrain.map((t) => (t === 'city' ? 'fields' : t)) as Terrain[];
   const base: GameMap = { ...map, terrain, roads: [], cities: [] };
   const names = map.cities.length >= s.cityCount ? map.cities.map((c) => c.name) : cityNames(s.cityCount, mulberry32(seed));
@@ -76,7 +76,7 @@ export function rerollCitiesAndRoads(map: GameMap, s: GenerationSettings, seed: 
 
 /** Rebuild only the roads for the current terrain and cities. */
 export function rerollRoads(map: GameMap, s: GenerationSettings, seed: number): GameMap {
-  const grid = new HexGrid(map.cols, map.rows, map.orientation);
+  const grid = new HexGrid(map.cols, map.rows, map.orientation, !!map.evenOffset);
   const roads = buildRoads(grid, map.terrain, map.cities, s, mulberry32(seed));
   return { ...map, roads };
 }
