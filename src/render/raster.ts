@@ -7,6 +7,7 @@ import { HexGeometry, HexGrid, axialRound, sideNormals } from '../core/hex';
 import { Simplex } from '../core/noise';
 import { hash2 } from '../core/rng';
 import type { ArtStyle, GridStyle, Orientation } from '../core/types';
+import { newCitySample, sampleCity } from './city';
 
 export const T_FIELDS = 0,
   T_FOREST = 1,
@@ -32,6 +33,8 @@ export interface RasterSceneData {
   texture: number;
   /** 0..1: how far terrain may spill across hex borders (render only; hex centres keep their terrain). */
   natural: number;
+  /** Road connections as flat pairs of hex indices. */
+  roads: Int32Array;
   frame: [number, number, number];
   seed: number;
 }
@@ -74,6 +77,10 @@ const P = {
     hills2: hx('#a39d90'),
     city: hx('#d3cbc0'),
     cityStreet: hx('#9c938a'),
+    cityMajor: hx('#e2ddd3'),
+    cityGarden: hx('#dcd6c6'),
+    cityBld: hx('#b5aa9c'),
+    cityPark: hx('#9fc27a'),
     water: hx('#7aa3d0'),
     water2: hx('#90b5dd'),
   },
@@ -83,7 +90,11 @@ const P = {
     forestDot: hx('#86b46a'),
     hills: hx('#ecdcbd'),
     city: hx('#efc3b9'),
-    cityBlock: hx('#7d5a52'),
+    cityBlock: hx('#5a4640'),
+    cityLight: hx('#f7e0d7'),
+    cityStreet: hx('#fffaf2'),
+    cityInd: hx('#7b6c73'),
+    cityPark: hx('#cfe5b8'),
     water: hx('#acd0ec'),
     contour: hx('#a46a3c'),
     contourWater: hx('#4f88bd'),
@@ -100,6 +111,13 @@ const P = {
     asphalt: hx('#55524d'),
     roofs: ['#9c5a43', '#a8a39a', '#bfb7a8', '#7b7873', '#8e4e3a', '#c9c3b5', '#6d6b66'].map(hx),
     park: hx('#4d6a31'),
+    lawn: hx('#6d7b44'),
+    tree: hx('#3a5226'),
+    concrete: hx('#8a857b'),
+    cityAsphalt: hx('#4e4c49'),
+    cityMajor: hx('#64625d'),
+    plaza: hx('#9a9285'),
+    metal: ['#b7bbbe', '#8e959b', '#a3a7a0', '#c4c0b6'].map(hx),
     shallow: hx('#3e7f8b'),
     deep: hx('#0f2d47'),
   },
@@ -111,6 +129,11 @@ export class RasterScene {
   private n1: Simplex;
   private n2: Simplex;
   private normals: [number, number][];
+  private cityAngles: number[][];
+  private pxu = 0.001;
+  private curHex = 0;
+  private cs = newCitySample();
+  private cs2 = newCitySample();
   private latX0 = 0;
   private latY0 = 0;
   private latStep = 1;
@@ -126,6 +149,16 @@ export class RasterScene {
     this.n1 = new Simplex(d.seed ^ 0x1234567);
     this.n2 = new Simplex(d.seed ^ 0x7654321);
     this.normals = sideNormals(d.orientation);
+    this.cityAngles = Array.from({ length: this.grid.size }, () => [] as number[]);
+    for (let k = 0; k + 1 < d.roads.length; k += 2) {
+      const a = d.roads[k],
+        b = d.roads[k + 1];
+      if (a >= this.grid.size || b >= this.grid.size) continue;
+      const [ax, ay] = this.geo.center(a);
+      const [bx, by] = this.geo.center(b);
+      this.cityAngles[a].push(Math.atan2(by - ay, bx - ax));
+      this.cityAngles[b].push(Math.atan2(ay - by, ax - bx));
+    }
     if (d.style !== 'plain') this.buildLattice();
   }
 
@@ -272,6 +305,7 @@ export class RasterScene {
     const r = geo.r;
     const tex = d.texture;
     const nat = d.natural;
+    this.pxu = 1 / (ppm * W);
     const exag = (W / 10000) * 18; // vertical exaggeration for hill shading
     const lx = -0.5,
       ly = -0.5,
@@ -303,6 +337,7 @@ export class RasterScene {
           Y = y / W;
         let t = d.terrain[h];
         let v = d.variation[h];
+        let th = h;
         let lxu = dx / W,
           lyu = dy / W,
           edu = edgeDist / W;
@@ -317,6 +352,7 @@ export class RasterScene {
             if (ht >= 0 && ht !== h) {
               t = d.terrain[ht];
               v = d.variation[ht];
+              th = ht;
               const [tcx, tcy] = geo.center(ht);
               lxu = (gx - tcx) / W;
               lyu = (gy - tcy) / W;
@@ -352,6 +388,7 @@ export class RasterScene {
           else e = Math.max(e, 2);
         }
 
+        this.curHex = th;
         if (style === 'plain') this.plain(t, v, X, Y, lxu, lyu, edu, tex);
         else if (style === 'topographic') this.topo(t, v, X, Y, lxu, lyu, edu, e, slope, shade, ppm, tex, x, y);
         else this.satellite(t, v, X, Y, lxu, lyu, edu, e, shade, tex, x, y);
@@ -410,37 +447,9 @@ export class RasterScene {
     return id;
   }
 
-  /** City street pattern. Returns 0 (block) .. 1 (street); sets this.blockId. */
-  private blockId = 0;
-  private cityStreets(lx: number, ly: number, v: number): number {
-    if (v > 0.62) {
-      // Radial old town.
-      const rad = Math.sqrt(lx * lx + ly * ly);
-      if (rad < 0.045) return 1;
-      const ringW = 0.072;
-      const ring = Math.abs(fract(rad / ringW) - 0.5) * ringW;
-      const spokes = 11;
-      const ang = Math.atan2(ly, lx) + v * 7;
-      const sector = (ang / (Math.PI * 2)) * spokes;
-      const spokeDist = Math.abs(fract(sector) - 0.5) * ((Math.PI * 2) / spokes) * rad;
-      // Sub-divide blocks along the ring.
-      const sub = Math.abs(fract(sector * 2 + 0.5) - 0.5) * ((Math.PI * 2) / spokes / 2) * rad;
-      this.blockId = hash2(Math.floor(rad / ringW), Math.floor(sector * 2), 5);
-      const m = Math.max(1 - smooth(0, 0.011, ringW / 2 - ring), 1 - smooth(0.003, 0.011, spokeDist), (1 - smooth(0.002, 0.006, sub)) * 0.9);
-      return m;
-    }
-    const a = v * Math.PI;
-    const cs = Math.cos(a),
-      sn = Math.sin(a);
-    const u = lx * cs + ly * sn;
-    const w = -lx * sn + ly * cs;
-    const bu = 0.082,
-      bw = 0.06;
-    const du = Math.abs(fract(u / bu) - 0.5) * bu;
-    const dw = Math.abs(fract(w / bw) - 0.5) * bw;
-    const avenue = Math.floor(u / bu) % 3 === 0 ? 0.004 : 0;
-    this.blockId = hash2(Math.floor(u / bu), Math.floor(w / bw), 3);
-    return Math.max(1 - smooth(0.002, 0.008, bu / 2 - du - avenue), 1 - smooth(0.002, 0.007, bw / 2 - dw));
+  private citySample(lx: number, ly: number, v: number) {
+    sampleCity(lx, ly, v, this.cityAngles[this.curHex], this.pxu, this.n1, this.cs);
+    return this.cs;
   }
 
   // ---------------------------------------------------------------------------------------
@@ -476,11 +485,17 @@ export class RasterScene {
         break;
       }
       case T_CITY: {
+        const m = this.citySample(lx, ly, v);
         set(c.city);
-        const s = this.cityStreets(lx, ly, v);
-        const fade = smooth(0.02, 0.08, ed);
-        mixTo(c.cityStreet, s * fade * 0.85);
-        if (tex > 0) mul(1 + (this.blockId - 0.5) * 0.06 * tex * (1 - s));
+        if (m.park) set(c.cityPark);
+        else if (m.bld) {
+          set(c.cityBld);
+          if (tex > 0) mul(1 + (m.roof - 0.5) * 0.08 * tex);
+        } else if (m.garden) mixTo(c.cityGarden, 0.6);
+        mixTo(c.cityStreet, m.street * 0.9);
+        mixTo(c.cityMajor, m.major);
+        if (m.plaza) set(c.cityStreet);
+        mixTo(c.fields, 1 - smooth(0, 0.025, ed));
         break;
       }
       default: {
@@ -523,10 +538,13 @@ export class RasterScene {
         set(c.hills);
         break;
       case T_CITY: {
+        const m = this.citySample(lx, ly, v);
         set(c.city);
-        const s = this.cityStreets(lx, ly, v);
-        const fade = smooth(0.03, 0.1, ed);
-        mixTo(c.cityBlock, (1 - s) * fade * 0.75);
+        mixTo(c.cityLight, (1 - m.density) * 0.6);
+        if (m.park) set(c.cityPark);
+        else if (m.bld) set(m.industrial ? c.cityInd : c.cityBlock);
+        mixTo(c.cityStreet, Math.max(m.street, m.major, m.plaza));
+        mixTo(c.fields, 1 - smooth(0, 0.025, ed));
         return; // no contours or shading in built-up areas
       }
       default:
@@ -596,20 +614,29 @@ export class RasterScene {
         break;
       }
       case T_CITY: {
-        const s = this.cityStreets(lx * 1.6, ly * 1.6, v);
-        const rad = Math.sqrt(lx * lx + ly * ly);
-        const built = this.blockId < smooth(0.5, 0.18, rad) * 1.15;
-        set(c.asphalt);
-        if (built) {
-          const roof = c.roofs[Math.floor(this.blockId * 997) % c.roofs.length];
-          mixTo(roof, 1 - s);
-          mul(1 + this.n2.noise(X * 120, Y * 120) * 0.12 * (1 - s));
+        const m = this.citySample(lx, ly, v);
+        if (m.plaza) set(c.plaza);
+        else if (m.bld) {
+          if (m.industrial) set(c.metal[Math.floor(m.roof * 997) % c.metal.length]);
+          else set(c.roofs[Math.floor(m.roof * 997) % c.roofs.length]);
+          mul(1 + this.n2.noise(X * 160, Y * 160) * 0.06);
         } else {
-          set(c.crops[Math.floor(this.blockId * 31) % c.crops.length]);
-          mixTo(c.park, 0.4);
-          mixTo(c.asphalt, s * 0.9 * smooth(0.48, 0.3, rad));
+          if (m.park) {
+            set(c.tree);
+            mixTo(c.lawn, smooth(0.0, 0.4, this.n2.fbm(X * 50, Y * 50, 2)) * 0.6);
+          } else if (m.industrial) set(c.concrete);
+          else {
+            set(c.lawn);
+            mixTo(c.tree, smooth(0.05, 0.35, this.n2.fbm(X * 70 + 5, Y * 70, 2)) * 0.8);
+          }
+          // Cast shadows: light from the north-west.
+          const sh = this.cs2;
+          sampleCity(lx - 0.0035, ly - 0.0035, v, this.cityAngles[this.curHex], this.pxu, this.n1, sh);
+          if (sh.bld && !m.street && !m.major) mul(0.55);
         }
-        mixTo(c.crops[2], (1 - smooth(0.0, 0.06, ed)) * 0.6);
+        mixTo(c.cityAsphalt, m.street);
+        mixTo(c.cityMajor, m.major);
+        mixTo(c.crops[2], (1 - smooth(0.0, 0.03, ed)) * 0.6);
         break;
       }
       default: {

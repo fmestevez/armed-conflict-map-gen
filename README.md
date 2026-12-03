@@ -14,6 +14,9 @@ Everything runs client-side (React + Vite + Web Workers), so it deploys to Verce
   Land is always connected, because units can't cross water. Same seed, same map.
 - **Art styles**: *Plain colours* (like the original board), *Topographic* (contours, hillshade, vegetation stipple,
   built-up areas) and *Satellite imagery* (procedural crops, canopy, relief and towns).
+- **Procedural towns**: an organic old-town core of courtyard blocks, main streets that follow the roads
+  entering the city, an optional ring road, districts with their own street grids, parks and industrial
+  areas, and buildings that thin out from terraces to houses with gardens toward the edge of town.
 - **Grid styles**: separated tiles (original), thin or bold lines, corner ticks, shaded edges.
 - **Natural terrain edges** (optional): coastlines, forests and hills spill organically across hex borders,
   and cities become irregular towns surrounded by farmland. This is visual only: the inner part of every

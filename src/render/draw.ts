@@ -381,7 +381,14 @@ export function buildRoadPaths(map: GameMap, L: Layout, winding: number): Pt[][]
     } else {
       for (const e of ends) {
         const c2: Pt = [hub[0] + (e.p[0] - hub[0]) * 0.3, hub[1] + (e.p[1] - hub[1]) * 0.3];
-        out.push(wiggle(cubic(e.p, sub(e.p, mulp(e.n, k)), c2, hub), amp, seedFor(e.nb, -1)));
+        let pts = wiggle(cubic(e.p, sub(e.p, mulp(e.n, k)), c2, hub), amp, seedFor(e.nb, -1));
+        // In a city the road hands over to the town's own main street (drawn by the raster layer).
+        if (isCity.has(h)) {
+          const cut = 0.24 * W;
+          const i = pts.findIndex((p) => Math.hypot(p[0] - cx, p[1] - cy) < cut);
+          if (i > 1) pts = pts.slice(0, i);
+        }
+        out.push(pts);
       }
     }
   }

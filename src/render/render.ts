@@ -22,6 +22,7 @@ export function sceneData(map: GameMap, L: Layout, rs: RenderSettings): RasterSc
     gapMm: rs.gapMm,
     texture: rs.texture,
     natural: rs.naturalEdges,
+    roads: Int32Array.from(map.roads.flatMap((k) => k.split('-').map(Number))),
     frame: hexToRgb(frameColor(rs)),
     seed: map.seed,
   };
