@@ -2,7 +2,7 @@ import { DEFAULT_GENERATION } from '../core/generate';
 import type { GameMap, GenerationSettings, PrintSettings, RenderSettings } from '../core/types';
 
 export const DEFAULT_RENDER: RenderSettings = {
-  style: 'plain',
+  style: 'topographic',
   hexMm: 50,
   marginMm: 14,
   grid: 'ticks',
