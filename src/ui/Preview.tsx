@@ -3,7 +3,7 @@ import type { BalanceReport } from '../core/balance';
 import { hexLabel } from '../core/coords';
 import { hasRoad, paintTerrain, setRoad, toggleCity } from '../core/edit';
 import { TERRAIN_BENEFIT, TERRAIN_LABEL, type GameMap, type RenderSettings, type Terrain } from '../core/types';
-import type { Layout } from '../render/layout';
+import type { Layout, Rect } from '../render/layout';
 import { PLAYER_COLORS } from '../render/palette';
 import { CancelledError, renderRegion } from '../render/render';
 import { CityNameInput } from './CityNameInput';
@@ -36,16 +36,22 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
   const [busy, setBusy] = useState(false);
   const [hover, setHover] = useState<{ hex: number; x: number; y: number } | null>(null);
   const anchor = useRef<{ bx: number; by: number; cx: number; cy: number } | null>(null);
+  const hoverHex = hover ? hover.hex : -1;
+  const [scrollTick, setScrollTick] = useState(0);
 
   const board = layout.board;
   const fit = Math.min(box.w / board.w, box.h / board.h) * 0.97;
   const css = fit * zoom;
   const dpr = window.devicePixelRatio || 1;
-  const cap = Math.sqrt(28e6 / (board.w * board.h));
+  // The full-board image is capped; zoomed-in views get a sharp render of just the visible area.
+  const cap = Math.sqrt(12e6 / (board.w * board.h));
   const ppm = Math.min(cap, 2 ** (Math.round(Math.log2(css * dpr) * 4) / 4));
 
+  // Size the "fit" zoom from the outer frame, not the scrolling area: scrollbars appearing or
+  // disappearing inside it must not change the fit, or zooming near the edge loops forever.
+  const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = scrollRef.current!;
+    const el = wrapRef.current!;
     const ro = new ResizeObserver(() => setBox({ w: el.clientWidth - 24, h: el.clientHeight - 24 }));
     ro.observe(el);
     return () => ro.disconnect();
@@ -87,6 +93,66 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
   useEffect(() => {
     kick();
   }, [map, rs, layout, ppm, kick]);
+
+  // --- Detail render: only the visible part of the board, at screen resolution. ---
+  const detailRef = useRef<HTMLCanvasElement>(null);
+  const [detail, setDetail] = useState<Rect | null>(null);
+  const needDetail = css * dpr > ppm * 1.1;
+  const detailState = useRef({ running: false, pending: false, timer: 0 });
+  const viewRef = useRef({ css, dpr, needDetail });
+  viewRef.current = { css, dpr, needDetail };
+  const renderDetail = useCallback(async () => {
+    const st = detailState.current;
+    if (st.running) {
+      st.pending = true;
+      return;
+    }
+    const el = scrollRef.current,
+      bd = boardRef.current;
+    const { css, dpr, needDetail } = viewRef.current;
+    if (!el || !bd || !needDetail) {
+      setDetail(null);
+      return;
+    }
+    const { map, rs, layout } = latest.current;
+    const b = layout.board;
+    const margin = 0.15;
+    const vw = el.clientWidth / css,
+      vh = el.clientHeight / css;
+    const x0 = Math.max(0, (el.scrollLeft - bd.offsetLeft) / css - vw * margin);
+    const y0 = Math.max(0, (el.scrollTop - bd.offsetTop) / css - vh * margin);
+    const region = { x: x0, y: y0, w: Math.min(b.w - x0, vw * (1 + 2 * margin)), h: Math.min(b.h - y0, vh * (1 + 2 * margin)) };
+    if (region.w <= 0 || region.h <= 0) return;
+    const dppm = Math.min(css * dpr, Math.sqrt(16e6 / (region.w * region.h)));
+    st.running = true;
+    setBusy(true);
+    try {
+      const off = await renderRegion(map, rs, layout, region, dppm);
+      const cv = detailRef.current;
+      if (cv && !st.pending) {
+        cv.width = off.width;
+        cv.height = off.height;
+        cv.getContext('2d')!.drawImage(off, 0, 0);
+        setDetail(region);
+      }
+    } catch (e) {
+      if (!(e instanceof CancelledError) && !(e instanceof Error && e.message === 'stale scene')) console.error(e);
+    } finally {
+      st.running = false;
+      if (st.pending) {
+        st.pending = false;
+        renderDetail();
+      } else if (!running.current) setBusy(false);
+    }
+  }, []);
+  const scheduleDetail = useCallback(() => {
+    const st = detailState.current;
+    clearTimeout(st.timer);
+    st.timer = window.setTimeout(renderDetail, 160);
+  }, [renderDetail]);
+  useEffect(() => {
+    scheduleDetail();
+  }, [map, rs, layout, css, needDetail, scheduleDetail]);
 
   // Keep the board point under the cursor fixed while zooming.
   const boardRef = useRef<HTMLDivElement>(null);
@@ -145,17 +211,24 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
 
   // --- Overlay (hover, draft/territory) ---
   useEffect(() => {
+    // The overlay only covers the visible window, whatever the zoom.
     const cv = overRef.current!;
-    const w = Math.round(board.w * css * dpr),
-      h = Math.round(board.h * css * dpr);
+    const el = scrollRef.current!;
+    const bd = boardRef.current!;
+    const w = Math.round(el.clientWidth * dpr),
+      h = Math.round(el.clientHeight * dpr);
     if (cv.width !== w || cv.height !== h) {
       cv.width = w;
       cv.height = h;
+      cv.style.width = `${el.clientWidth}px`;
+      cv.style.height = `${el.clientHeight}px`;
     }
+    const er = el.getBoundingClientRect(),
+      br = bd.getBoundingClientRect();
     const ctx = cv.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.setTransform(css * dpr, 0, 0, css * dpr, 0, 0);
+    ctx.setTransform(css * dpr, 0, 0, css * dpr, (br.left - er.left) * dpr, (br.top - er.top) * dpr);
     const { geo, ox, oy } = layout;
     const hexPath = (i: number, inset = 0) => {
       const cs = geo.corners(i, inset);
@@ -199,8 +272,8 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
       });
     }
 
-    if (hover && hover.hex >= 0 && tool !== 'inspect') {
-      hexPath(hover.hex);
+    if (hoverHex >= 0 && tool !== 'inspect') {
+      hexPath(hoverHex);
       ctx.lineWidth = Math.max(0.6, rs.hexMm * 0.03);
       ctx.strokeStyle = 'rgba(255,255,255,0.95)';
       ctx.stroke();
@@ -208,15 +281,15 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
       ctx.strokeStyle = 'rgba(0,0,0,0.9)';
       ctx.stroke();
     }
-  }, [overlay, balance, hover, layout, css, dpr, board.w, board.h, rs.hexMm, tool]);
+  }, [overlay, balance, hoverHex, layout, css, dpr, board.w, board.h, rs.hexMm, tool, scrollTick, box]);
 
   // --- Pointer interaction ---
   const drag = useRef<{ mode: 'pan' | 'edit'; sx: number; sy: number; sl: number; st: number; last: number; roadOn?: boolean } | null>(null);
   const mapRef = useRef(map);
   mapRef.current = map;
 
-  const hexAtEvent = (e: React.PointerEvent) => {
-    const r = overRef.current!.getBoundingClientRect();
+  const hexAtEvent = (e: React.PointerEvent | React.MouseEvent) => {
+    const r = boardRef.current!.getBoundingClientRect();
     const bx = (e.clientX - r.left) / css,
       by = (e.clientY - r.top) / css;
     return layout.geo.hexAt(bx - layout.ox, by - layout.oy);
@@ -286,22 +359,37 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
   const terrainOf: Terrain | undefined = hovered >= 0 ? map.terrain[hovered] : undefined;
 
   return (
-    <div className="preview-wrap">
-      <div className="preview" ref={scrollRef} onContextMenu={(e) => e.preventDefault()}>
+    <div className="preview-wrap" ref={wrapRef}>
+      <canvas ref={overRef} className="over" />
+      <div
+        className="preview"
+        ref={scrollRef}
+        onContextMenu={(e) => e.preventDefault()}
+        onScroll={() => {
+          setScrollTick((t) => t + 1);
+          scheduleDetail();
+        }}
+      >
         <div className="board" ref={boardRef} style={{ width: board.w * css, height: board.h * css }}>
           <canvas ref={baseRef} className="base" style={{ width: board.w * css, height: board.h * css }} />
           <canvas
-            ref={overRef}
-            className={`over tool-${tool}`}
-            style={{ width: board.w * css, height: board.h * css }}
+            ref={detailRef}
+            className="detail"
+            style={
+              detail && needDetail
+                ? { left: detail.x * css, top: detail.y * css, width: detail.w * css, height: detail.h * css }
+                : { display: 'none' }
+            }
+          />
+          <div
+            className={`hit tool-${tool}`}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerLeave={() => setHover(null)}
             onDoubleClick={(e) => {
               if (tool === 'city') return; // the Cities tool uses clicks to add/remove
-              const r = overRef.current!.getBoundingClientRect();
-              const hex = layout.geo.hexAt((e.clientX - r.left) / css - layout.ox, (e.clientY - r.top) / css - layout.oy);
+              const hex = hexAtEvent(e);
               if (map.cities.some((c) => c.hex === hex)) setRenaming(hex);
             }}
           />
@@ -325,6 +413,7 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
               );
             })()}
         </div>
+      </div>
         {hover && hovered >= 0 && terrainOf && !drag.current && (
           <div className="tooltip" style={{ left: hover.x + 16, top: hover.y + 16 }}>
             <b>{hexLabel(layout.grid.col(hovered), layout.grid.row(hovered), rs.coordFormat)}</b> · {TERRAIN_LABEL[terrainOf]}
@@ -340,7 +429,6 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
             )}
           </div>
         )}
-      </div>
       <div className="zoombar">
         <button onClick={() => zoomTo(zoom / 1.25)} title="Zoom out">−</button>
         <button onClick={() => setZoom(1)} title="Fit to window (scroll the mouse wheel to zoom)">{Math.round(zoom * 100)}%</button>
