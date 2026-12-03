@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeBalance } from '../core/balance';
 import { renameCity } from '../core/edit';
+import { cityNames } from '../core/names';
+import { mulberry32 } from '../core/rng';
 import { DEFAULT_GENERATION, generateMap, rerollCitiesAndRoads, rerollRoads } from '../core/generate';
 import type { GameMap, GenerationSettings, PrintSettings, RenderSettings, Terrain } from '../core/types';
 import { download } from '../export/print';
@@ -240,7 +242,7 @@ export function App() {
             </button>
           </div>
         )}
-        <Preview map={map} rs={rs} layout={layout} balance={balance} tool={tool} brush={brush} overlay={overlay} onBeginEdit={onBeginEdit} onEdit={onEdit} />
+        <Preview map={map} rs={rs} layout={layout} balance={balance} tool={tool} brush={brush} overlay={overlay} onBeginEdit={onBeginEdit} onEdit={onEdit} onRenameCity={(hex, name) => commit(renameCity(map, hex, name), true)} />
       </main>
 
       <aside className="right">
@@ -261,9 +263,10 @@ export function App() {
             setOverlay={setOverlay}
             onImprove={improve}
             onRerollRoads={() => commit(rerollRoads(map, gen, randomSeed()), edited)}
-            onRename={(hex, name) => {
-              setMap(renameCity(map, hex, name));
-              setEdited(true);
+            onRename={(hex, name) => commit(renameCity(map, hex, name), true)}
+            onRandomNames={() => {
+              const names = cityNames(map.cities.length, mulberry32(randomSeed()));
+              commit({ ...map, cities: map.cities.map((c, i) => ({ ...c, name: names[i] ?? c.name })) }, true);
             }}
             improving={improving}
           />

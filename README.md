@@ -24,7 +24,9 @@ Everything runs client-side (React + Vite + Web Workers), so it deploys to Verce
 - **Labels**: coordinates around the edge and/or in every hex (`C7`, `C-07`, `0307`, `3,7`), terrain names,
   defence values, city names, a legend (right or bottom) with a title and a 10 km scale bar.
 - **Scale**: hex size in mm (across flats), border margin, or "fit board to" a target size (A1, 36×24 in, …).
-- **Hand editing**: paint terrain, drag roads, add or remove cities, rename cities, undo/redo.
+- **Hand editing**: paint terrain, drag roads, add or remove cities, undo/redo.
+- **City names**: click a city on the map (Inspect tool) or a name in the Cities table to rename it,
+  🎲 for a random name, or re-roll all names at once.
 - **Balance analysis**, based on the rules (defence benefits 1/2/3/4, roads give unlimited movement,
   fields-to-fields crossings, water impassable, snake-draft city assignment for 2–6 players):
   - *City quality*: how evenly strong the cities are (defensive ring, spacing, hinterland, road links)

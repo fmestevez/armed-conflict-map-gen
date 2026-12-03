@@ -6,6 +6,7 @@ import { TERRAIN_BENEFIT, TERRAIN_LABEL, type GameMap, type RenderSettings, type
 import type { Layout } from '../render/layout';
 import { PLAYER_COLORS } from '../render/palette';
 import { CancelledError, renderRegion } from '../render/render';
+import { CityNameInput } from './CityNameInput';
 
 export type Tool = 'inspect' | 'terrain' | 'road' | 'city';
 export type Overlay = 'none' | 'draft' | 'territory';
@@ -20,11 +21,13 @@ interface Props {
   overlay: Overlay;
   onBeginEdit: () => void;
   onEdit: (m: GameMap) => void;
+  onRenameCity: (hex: number, name: string) => void;
 }
 
 const TERRITORY_HUES = [0, 210, 45, 130, 280, 20, 180, 320, 90, 240, 60, 160];
 
-export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBeginEdit, onEdit }: Props) {
+export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBeginEdit, onEdit, onRenameCity }: Props) {
+  const [renaming, setRenaming] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
   const overRef = useRef<HTMLCanvasElement>(null);
@@ -242,9 +245,16 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
     } else if (hex !== d.last) applyAt(hex, false);
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current;
     drag.current = null;
+    // A click (not a drag) on a city with the Inspect tool opens the rename box.
+    if (d && d.mode === 'pan' && tool === 'inspect' && e.button === 0 && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) {
+      const hex = hexAtEvent(e);
+      setRenaming(map.cities.some((c) => c.hex === hex) ? hex : null);
+    }
   };
+  const renameCity = renaming !== null ? map.cities.find((c) => c.hex === renaming) : undefined;
 
   const hovered = hover && hover.hex >= 0 ? hover.hex : -1;
   const hoverCity = hovered >= 0 ? balance.cities.find((c) => c.hex === hovered) : undefined;
@@ -264,7 +274,32 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerLeave={() => setHover(null)}
+            onDoubleClick={(e) => {
+              if (tool === 'city') return; // the Cities tool uses clicks to add/remove
+              const r = overRef.current!.getBoundingClientRect();
+              const hex = layout.geo.hexAt((e.clientX - r.left) / css - layout.ox, (e.clientY - r.top) / css - layout.oy);
+              if (map.cities.some((c) => c.hex === hex)) setRenaming(hex);
+            }}
           />
+          {renameCity &&
+            (() => {
+              const [cx, cy] = layout.geo.center(renameCity.hex);
+              return (
+                <div className="rename-pop" style={{ left: (cx + layout.ox) * css, top: (cy + layout.oy) * css }} onPointerDown={(e) => e.stopPropagation()}>
+                  <span className="rename-label">Rename city</span>
+                  <CityNameInput
+                    key={renameCity.hex}
+                    value={renameCity.name}
+                    autoFocus
+                    showDice
+                    taken={map.cities.map((c) => c.name)}
+                    onCommit={(name) => onRenameCity(renameCity.hex, name)}
+                    onDone={() => setRenaming(null)}
+                  />
+                  <span className="rename-hint">Enter to save · Esc to cancel</span>
+                </div>
+              );
+            })()}
         </div>
         {hover && hovered >= 0 && terrainOf && !drag.current && (
           <div className="tooltip" style={{ left: hover.x + 16, top: hover.y + 16 }}>
@@ -276,6 +311,7 @@ export function Preview({ map, rs, layout, balance, tool, brush, overlay, onBegi
                 <br />
                 Ring {hoverCity.ring.toFixed(1)} · nearest city {Number.isFinite(hoverCity.isolation) ? hoverCity.isolation.toFixed(1) : '∞'} · hinterland {hoverCity.territory} · roads {hoverCity.roadLinks}
                 {balance.draftOwners[cityIdx] >= 0 && <><br />Simulated draft: Player {balance.draftOwners[cityIdx] + 1}</>}
+                {tool !== 'city' && <div className="tt-hint">{tool === 'inspect' ? 'Click' : 'Double-click'} to rename</div>}
               </div>
             )}
           </div>
