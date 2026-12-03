@@ -5,3 +5,4 @@ dist
 
 # Publisher material (rulebook, original board) — kept locally, not redistributed
 reference/
+*.tsbuildinfo
